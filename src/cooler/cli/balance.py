@@ -218,6 +218,13 @@ def balance(
         raise click.UsageError(
             "Provide at most one of --cis-only and --trans-only flags"
         )
+    if max_variance is not None and (
+        not np.isfinite(max_variance) or max_variance < max(tol, 0)
+    ):
+        raise click.BadParameter(
+            "must be finite, nonnegative and at least --tol",
+            param_hint="--max-variance",
+        )
 
     with h5py.File(cool_path, "r") as h5:
         grp = h5[group_path]

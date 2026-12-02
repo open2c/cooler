@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import warnings
 from functools import partial
-from operator import add
+from operator import add, index
 from typing import Literal
 
 import numpy as np
@@ -432,6 +432,14 @@ def balance_cooler(
         magnitude of the corrected matrix's marginal sum at convergence.
 
     """
+    check_variance_after = index(check_variance_after)
+    if check_variance_after < 1:
+        raise ValueError("check_variance_after must be at least 1")
+    if max_variance is not None and (
+        not np.isfinite(max_variance) or max_variance < max(tol, 0)
+    ):
+        raise ValueError("max_variance must be finite, nonnegative and at least tol")
+
     # Balancing with a single weight vector is only defined for symmetric
     # matrices, and the marginals assume the upper triangle is stored
     if clr.storage_mode != "symmetric-upper":
@@ -514,12 +522,6 @@ def balance_cooler(
     # Filter out pre-determined bad bins
     if blacklist is not None:
         bias[blacklist] = 0
-
-    if max_variance is not None:
-        if not np.isfinite(max_variance) or max_variance < max(tol, 0):
-            raise ValueError("max_variance must be finite, nonnegative and at least tol")
-        if check_variance_after < 1:
-            raise ValueError("check_variance_after must be at least 1")
 
     # Do balancing
     if cis_only:

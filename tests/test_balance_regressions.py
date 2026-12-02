@@ -57,6 +57,78 @@ def cis_mask(bins):
 NOFILTER = {"mad_max": 0, "min_nnz": 0, "tol": 1e-12}
 
 
+@pytest.fixture
+def uneven_cooler(tmp_path):
+    path = str(tmp_path / "uneven.cool")
+    bins = cooler.binnify(pd.Series({"chr1": 200, "chr2": 200}), 100)
+    ids = np.arange(len(bins))
+    pixels = pd.DataFrame({"bin1_id": ids, "bin2_id": ids, "count": [1, 7, 2, 2]})
+    cooler.create_cooler(path, bins, pixels)
+    return cooler.Cooler(path)
+
+
+def test_variance_bound_stops_only_the_unstable_chromosome(uneven_cooler):
+    with pytest.warns(ConvergenceWarning, match="at iteration 1"):
+        weights, stats = balance_cooler(
+            uneven_cooler,
+            cis_only=True,
+            ignore_diags=0,
+            max_variance=1,
+            check_variance_after=1,
+            rescale_marginals=False,
+            store=True,
+            **NOFILTER,
+        )
+    np.testing.assert_array_equal(weights, np.ones(4))
+    np.testing.assert_array_equal(stats["converged"], [False, True])
+    np.testing.assert_array_equal(stats["var"], [9.0, 0.0])
+    with h5py.File(uneven_cooler.filename) as h5:
+        attrs = h5["bins/weight"].attrs
+        assert attrs["max_variance"] == 1
+        assert attrs["check_variance_after"] == 1
+
+
+def test_variance_bound_validation(uneven_cooler):
+    with pytest.raises(ValueError, match="check_variance_after"):
+        balance_cooler(uneven_cooler, check_variance_after=0, **NOFILTER)
+    with pytest.raises(TypeError):
+        balance_cooler(uneven_cooler, check_variance_after=1.5, **NOFILTER)
+    with pytest.raises(ValueError, match="max_variance"):
+        balance_cooler(uneven_cooler, max_variance=0, **NOFILTER)
+
+
+def test_variance_bound_cli(uneven_cooler):
+    args = [
+        uneven_cooler.uri,
+        "--cis-only",
+        "--ignore-diags",
+        "0",
+        "--min-nnz",
+        "0",
+        "--mad-max",
+        "0",
+        "--nproc",
+        "1",
+    ]
+    result = CliRunner().invoke(balance_cli, [*args, "--max-variance", "0"])
+    assert result.exit_code == 2
+    assert "--max-variance" in result.output
+    result = CliRunner().invoke(
+        balance_cli,
+        [
+            *args,
+            "--max-variance",
+            "1",
+            "--check-variance-after",
+            "1",
+            "--convergence-policy",
+            "discard",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "weight" not in uneven_cooler.bins().columns
+
+
 def test_square_storage(tmp_path):
     bins = cooler.binnify(CHROMSIZES, 20)
     square = make_cooler(
