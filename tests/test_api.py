@@ -35,6 +35,25 @@ def test_matrix_ignore_diags(mock_cooler):
         clr.matrix(balance=False, ignore_diags=-1)[i0:i1, j0:j1]
 
 
+def test_matrix_ignore_diags_balanced_pixel_indices(mock_cooler):
+    weights = np.linspace(0.5, 1.5, mock_cooler.attrs["nbins"])
+    weights[2] = np.nan
+    mock_cooler["bins/weight"] = weights
+    clr = api.Cooler(mock_cooler)
+    regions = ("chr1:200-700", "chr1:100-500")
+    pixels = clr.matrix(as_pixels=True, ignore_index=False).fetch(*regions)
+    keep = np.abs(pixels["bin1_id"] - pixels["bin2_id"]) >= 2
+    expected = pixels.loc[keep]
+    assert expected["balanced"].isna().any()
+
+    original_ids = clr.matrix(
+        as_pixels=True, ignore_index=False, ignore_diags=2
+    ).fetch(*regions)
+    pd.testing.assert_frame_equal(original_ids, expected)
+    default_index = clr.matrix(as_pixels=True, ignore_diags=2).fetch(*regions)
+    pd.testing.assert_frame_equal(default_index, expected.reset_index(drop=True))
+
+
 def test_chromtable(mock_cooler):
     table = api.chroms(mock_cooler)
     assert np.all(table["length"] == mock_cooler["chroms"]["length"])

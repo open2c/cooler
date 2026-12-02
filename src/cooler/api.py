@@ -810,7 +810,9 @@ def matrix(
         if ignore_diags:
             row_bins = df["bin1_id"].to_numpy(dtype=np.int64)
             col_bins = df["bin2_id"].to_numpy(dtype=np.int64)
-            df = df.loc[np.abs(row_bins - col_bins) >= ignore_diags]
+            df = df.loc[np.abs(row_bins - col_bins) >= ignore_diags].copy(deep=False)
+            if ignore_index:
+                df.index = pd.RangeIndex(len(df))
 
         if balance:
             weights = Cooler(h5).bins()[[name]]
