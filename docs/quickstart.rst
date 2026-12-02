@@ -95,3 +95,16 @@ The :py:mod:`cooler` library provides a thin wrapper over the excellent NumPy-aw
     >>> pool = mp.Pool(8)
     >>> c = cooler.Cooler('bigDataset.cool')
     >>> weights, stats = cooler.balance_cooler(c, map=pool.map, ignore_diags=3, min_nnz=10)
+
+When balancing weights are saved by :command:`cooler balance` or
+:func:`cooler.balance_cooler` with ``store=True``, the balancing parameters and
+convergence statistics are stored as HDF5 attributes on the weight dataset.
+Access them through :meth:`cooler.Cooler.open`:
+
+.. code-block:: python
+
+    with c.open("r") as group:
+        balance_stats = dict(group["bins/weight"].attrs)
+
+Replace ``weight`` with the name used when saving the weights if it was
+customized. ``c.info`` reads attributes on the cooler group itself.
