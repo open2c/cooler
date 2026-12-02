@@ -17,6 +17,24 @@ def test_info(mock_cooler):
     assert isinstance(info, dict)
 
 
+def test_matrix_ignore_diags(mock_cooler):
+    clr = api.Cooler(mock_cooler)
+    i0, i1, j0, j1 = 2, 7, 1, 5
+    expected = clr.matrix(balance=False)[i0:i1, j0:j1]
+    distance = np.abs(np.arange(i0, i1)[:, None] - np.arange(j0, j1))
+    expected[distance < 2] = 0
+
+    observed = clr.matrix(balance=False, ignore_diags=2)[i0:i1, j0:j1]
+    np.testing.assert_array_equal(observed, expected)
+    sparse = clr.matrix(balance=False, sparse=True, ignore_diags=2)[i0:i1, j0:j1]
+    np.testing.assert_array_equal(sparse.toarray(), expected)
+
+    pixels = clr.matrix(balance=False, as_pixels=True, ignore_diags=2)[i0:i1, j0:j1]
+    assert (np.abs(pixels["bin1_id"] - pixels["bin2_id"]) >= 2).all()
+    with pytest.raises(ValueError, match="nonnegative"):
+        clr.matrix(balance=False, ignore_diags=-1)[i0:i1, j0:j1]
+
+
 def test_chromtable(mock_cooler):
     table = api.chroms(mock_cooler)
     assert np.all(table["length"] == mock_cooler["chroms"]["length"])
