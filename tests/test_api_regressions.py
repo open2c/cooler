@@ -19,6 +19,45 @@ from cooler.util import parse_humanized, parse_region_string
 CHROMSIZES = pd.Series({"chr1": 100, "chr2": 60})
 
 
+@pytest.mark.parametrize(
+    ("member", "message"),
+    [
+        ("indexes", "group indexes"),
+        ("indexes/chrom_offset", "dataset indexes/chrom_offset"),
+        ("bins/start", "dataset bins/start"),
+        ("nbins", "attribute nbins"),
+    ],
+)
+def test_check_integrity_reports_missing_structure(tmp_path, member, message):
+    path = tmp_path / "toy.cool"
+    make_cooler(path)
+    cooler.fileops.check_integrity(path)
+    with h5py.File(path, "r+") as h5:
+        cooler.fileops.check_integrity(h5)
+        if member in h5.attrs:
+            del h5.attrs[member]
+        else:
+            del h5[member]
+    with pytest.raises(ValueError, match=message):
+        cooler.fileops.check_integrity(path)
+    with pytest.raises(ValueError, match=message):
+        cooler.Cooler(path)
+
+
+def test_check_integrity_accepts_legacy_nested_cooler_with_custom_values(tmp_path):
+    path = tmp_path / "toy.mcool"
+    group = "/resolutions/10"
+    uri = f"{path}::{group}"
+    make_cooler(uri)
+    with h5py.File(path, "r+") as h5:
+        stored = h5[group]
+        del stored.attrs["format"]
+        stored.attrs["format-version"] = 2
+        stored.move("pixels/count", "pixels/score")
+    cooler.fileops.check_integrity(uri)
+    assert "score" in cooler.Cooler(uri).pixels()[:]
+
+
 def make_cooler(path, bins=None, **kwargs):
     if bins is None:
         bins = cooler.binnify(CHROMSIZES, 10)

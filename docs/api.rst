@@ -45,6 +45,7 @@ File operations
 ~~~~~~~~~~~~~~~
 .. autosummary::
     cooler.fileops.is_cooler
+    cooler.fileops.check_integrity
     cooler.fileops.is_multires_file
     cooler.fileops.list_coolers
     cooler.fileops.cp
@@ -92,6 +93,8 @@ cooler.fileops
 --------------
 
 .. autofunction:: cooler.fileops.is_cooler
+
+.. autofunction:: cooler.fileops.check_integrity
 .. autofunction:: cooler.fileops.is_multires_file
 .. autofunction:: cooler.fileops.list_coolers
 .. autofunction:: cooler.fileops.cp

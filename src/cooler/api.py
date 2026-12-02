@@ -19,7 +19,8 @@ from .core import (
     region_to_extent,
     region_to_offset,
 )
-from .fileops import TEXT_ATTRS, list_coolers
+from .create import MAGIC
+from .fileops import TEXT_ATTRS, _check_cooler_structure, _get_format, list_coolers
 from .util import closing_hdf5, open_hdf5, parse_cooler_uri, parse_region
 
 __all__ = ["Cooler", "annotate"]
@@ -95,6 +96,10 @@ class Cooler:
         try:
             with open_hdf5(self.store, **self.open_kws) as h5:
                 grp = h5[self.root]
+                if isinstance(grp, h5py.Group) and (
+                    _get_format(grp) == MAGIC or "chroms" in grp
+                ):
+                    _check_cooler_structure(grp)
                 _ct = chroms(grp)
                 _ct["name"] = _ct["name"].astype(object)
                 self._chromsizes = _ct.set_index("name")["length"]
