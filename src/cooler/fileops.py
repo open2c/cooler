@@ -243,6 +243,8 @@ def check_integrity(uri: str | os.PathLike | h5py.Group) -> None:
 
     Raises
     ------
+    OSError
+        If the URI's file is missing or not an HDF5 file.
     ValueError
         If a required group, dataset, or attribute is missing or invalid.
 
@@ -255,6 +257,8 @@ def check_integrity(uri: str | os.PathLike | h5py.Group) -> None:
         _check_cooler_structure(uri)
         return
     filename, group_path = parse_cooler_uri(os.fspath(uri))
+    if not h5py.is_hdf5(filename):
+        raise OSError(f"'{filename}' is not an HDF5 file.")
     with h5py.File(filename, "r") as h5:
         group = h5.get(group_path)
         if not isinstance(group, h5py.Group):

@@ -5,6 +5,8 @@ Regression tests for bugs in the API, selectors and table operations.
 import copy
 import pathlib
 import pickle
+import subprocess
+import sys
 
 import h5py
 import numpy as np
@@ -42,6 +44,39 @@ def test_check_integrity_reports_missing_structure(tmp_path, member, message):
         cooler.fileops.check_integrity(path)
     with pytest.raises(ValueError, match=message):
         cooler.Cooler(path)
+
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_check_integrity_uses_fileops_hdf5_diagnostic(tmp_path, exists):
+    path = tmp_path / "not-hdf5.cool"
+    if exists:
+        path.write_text("ordinary text")
+
+    with pytest.raises(OSError) as expected:
+        cooler.fileops.list_coolers(path)
+    with pytest.raises(OSError) as actual:
+        cooler.fileops.check_integrity(path)
+
+    assert str(actual.value) == str(expected.value)
+
+
+def test_coarsen_cli_reports_missing_required_group(tmp_path):
+    path = make_cooler(tmp_path / "toy.cool")
+    output = tmp_path / "coarse.cool"
+    with h5py.File(path, "r+") as h5:
+        del h5["indexes"]
+
+    result = subprocess.run(
+        [sys.executable, "-m", "cooler", "coarsen", str(path), "-o", str(output)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+    assert result.returncode != 0
+    assert f"Invalid cooler at {path}::/: group indexes" in result.stderr
+    assert not output.exists()
 
 
 def test_check_integrity_accepts_legacy_nested_cooler_with_custom_values(tmp_path):
