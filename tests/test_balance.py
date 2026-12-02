@@ -10,6 +10,31 @@ from cooler import _balance
 testdir = os.path.dirname(os.path.realpath(__file__))
 
 
+def test_balance_stops_group_above_max_variance_after_warmup():
+    calls = []
+    weights = np.ones(2)
+
+    def marginals(bias):
+        calls.append(bias.copy())
+        return np.array([1.0, 7.0])
+
+    with pytest.warns(_balance.ConvergenceWarning, match="iteration 2"):
+        _, variance = _balance._iterate(
+            weights,
+            np.zeros(2, dtype=int),
+            marginals,
+            tol=1e-5,
+            max_iters=5,
+            rescale_marginals=False,
+            max_variance=1.0,
+            check_variance_after=2,
+        )
+
+    assert len(calls) == 2
+    np.testing.assert_allclose(weights, [4, 4 / 7])
+    np.testing.assert_array_equal(variance, [9])
+
+
 @pytest.mark.parametrize(
     "fp,tol",
     [(os.path.join(testdir, "data", "hg19.GM12878-MboI.matrix.2000kb.cool"), 1e-2)],
