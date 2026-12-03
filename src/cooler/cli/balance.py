@@ -146,8 +146,20 @@ from . import cli, get_logger
     default=False,
 )
 @click.option(
+    "--max-variance",
+    type=click.FloatRange(min=0),
+    help="Stop balancing a group once the marginal variance exceeds this bound.",
+)
+@click.option(
+    "--check-variance-after",
+    type=click.IntRange(min=1),
+    default=1,
+    show_default=True,
+    help="First iteration at which to check the --max-variance bound.",
+)
+@click.option(
     "--convergence-policy",
-    help="What to do with weights when balancing doesn't converge in max_iters. "
+    help="What to do with weights when balancing stops without converging. "
     "'store_final': Store the final result, regardless of whether the iterations "
     "converge to the specified tolerance; 'store_nan': Store a vector of NaN "
     "values to indicate that the matrix failed to converge; 'discard': "
@@ -177,6 +189,8 @@ def balance(
     convergence_policy,
     ignore_dist,
     rescale_marginals,
+    max_variance,
+    check_variance_after,
 ):
     """
     Out-of-core matrix balancing.
@@ -203,6 +217,13 @@ def balance(
     if cis_only and trans_only:
         raise click.UsageError(
             "Provide at most one of --cis-only and --trans-only flags"
+        )
+    if max_variance is not None and (
+        not np.isfinite(max_variance) or max_variance < max(tol, 0)
+    ):
+        raise click.BadParameter(
+            "must be finite, nonnegative and at least --tol",
+            param_hint="--max-variance",
         )
 
     with h5py.File(cool_path, "r") as h5:
@@ -272,6 +293,8 @@ def balance(
             blacklist=bad_bins,
             mad_max=mad_max,
             max_iters=max_iters,
+            max_variance=max_variance,
+            check_variance_after=check_variance_after,
             ignore_diags=ignore_diags,
             ignore_dist=ignore_dist,
             rescale_marginals=rescale_marginals,

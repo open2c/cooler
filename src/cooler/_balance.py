@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import warnings
 from functools import partial
-from operator import add
+from operator import add, index
 from typing import Literal
 
 import numpy as np
@@ -110,6 +110,8 @@ def _iterate(
     rescale_marginals,
     names=None,
     target=None,
+    max_variance=None,
+    check_variance_after=1,
 ):
     """
     Balance ``bias`` in place, separately for each group of bins.
@@ -155,6 +157,19 @@ def _iterate(
             v = np.bincount(g, weights=dev, minlength=n_groups) / n
         scale[active] = mean[active]
         var[active] = v[active]
+
+        if max_variance is not None and i + 1 >= check_variance_after:
+            diverged = active & (v > max_variance)
+            if diverged.any():
+                active &= ~diverged
+                warnings.warn(
+                    f"Stopped balancing {diverged.sum()} group(s) at iteration "
+                    f"{i + 1} because variance exceeded {max_variance:g}.",
+                    ConvergenceWarning,
+                    stacklevel=2,
+                )
+                if not active.any():
+                    break
 
         sel = active[groups]
         factor = marg[sel] / mean[groups[sel]]
@@ -204,11 +219,20 @@ def _balance_genomewide(
     max_iters,
     rescale_marginals,
     use_lock,
+    max_variance=None,
+    check_variance_after=1,
 ):
     get_marginals = partial(_marginals, clr, spans, filters, map, use_lock)
     groups = np.zeros(len(bias), dtype=int)
     scale, var = _iterate(
-        bias, groups, get_marginals, tol, max_iters, rescale_marginals
+        bias,
+        groups,
+        get_marginals,
+        tol,
+        max_iters,
+        rescale_marginals,
+        max_variance=max_variance,
+        check_variance_after=check_variance_after,
     )
     return bias, scale[0], var[0]
 
@@ -223,6 +247,8 @@ def _balance_cisonly(
     max_iters,
     rescale_marginals,
     use_lock,
+    max_variance=None,
+    check_variance_after=1,
 ):
     # Each chromosome is balanced separately, but all of them in the same
     # passes over the pixels: the filters remove the trans pixels
@@ -231,7 +257,15 @@ def _balance_cisonly(
     groups = np.repeat(np.arange(len(chroms)), np.diff(chrom_offsets))
     get_marginals = partial(_marginals, clr, spans, filters, map, use_lock)
     scales, variances = _iterate(
-        bias, groups, get_marginals, tol, max_iters, rescale_marginals, chroms
+        bias,
+        groups,
+        get_marginals,
+        tol,
+        max_iters,
+        rescale_marginals,
+        chroms,
+        max_variance=max_variance,
+        check_variance_after=check_variance_after,
     )
 
     # A chromosome with nothing left to balance counts as converged, unless
@@ -253,6 +287,8 @@ def _balance_transonly(
     max_iters,
     rescale_marginals,
     use_lock,
+    max_variance=None,
+    check_variance_after=1,
 ):
     # Bins on larger chromosomes have fewer trans partners, so equal trans
     # marginals would give them larger balanced values per pixel. Instead, the
@@ -284,6 +320,8 @@ def _balance_transonly(
         max_iters,
         rescale_marginals,
         target=target,
+        max_variance=max_variance,
+        check_variance_after=check_variance_after,
     )
     return bias, scale[0], var[0]
 
@@ -308,6 +346,8 @@ def balance_cooler(
     use_lock: bool = False,
     store: bool = False,
     store_name: str = "weight",
+    max_variance: float | None = None,
+    check_variance_after: int = 1,
 ) -> tuple[np.ndarray, dict]:
     """
     Iterative correction or matrix balancing of a sparse Hi-C contact map in
@@ -368,6 +408,12 @@ def balance_cooler(
         vector.
     max_iters : int, optional
         Iteration limit.
+    max_variance : float, optional
+        Stop balancing a group if its marginal variance exceeds this bound.
+        Must be nonnegative and at least ``tol``. By default, no upper
+        bound is applied.
+    check_variance_after : int, optional
+        First iteration at which to check the variance bound, starting at 1.
     store : bool, optional
         Whether to store the results in the file when finished. Default is
         False.
@@ -386,6 +432,14 @@ def balance_cooler(
         magnitude of the corrected matrix's marginal sum at convergence.
 
     """
+    check_variance_after = index(check_variance_after)
+    if check_variance_after < 1:
+        raise ValueError("check_variance_after must be at least 1")
+    if max_variance is not None and (
+        not np.isfinite(max_variance) or max_variance < max(tol, 0)
+    ):
+        raise ValueError("max_variance must be finite, nonnegative and at least tol")
+
     # Balancing with a single weight vector is only defined for symmetric
     # matrices, and the marginals assume the upper triangle is stored
     if clr.storage_mode != "symmetric-upper":
@@ -481,6 +535,8 @@ def balance_cooler(
             max_iters,
             rescale_marginals,
             use_lock,
+            max_variance,
+            check_variance_after,
         )
     elif trans_only:
         bias, scale, var = _balance_transonly(
@@ -493,6 +549,8 @@ def balance_cooler(
             max_iters,
             rescale_marginals,
             use_lock,
+            max_variance,
+            check_variance_after,
         )
     else:
         bias, scale, var = _balance_genomewide(
@@ -505,6 +563,8 @@ def balance_cooler(
             max_iters,
             rescale_marginals,
             use_lock,
+            max_variance,
+            check_variance_after,
         )
 
     stats = {
@@ -522,6 +582,9 @@ def balance_cooler(
     }
     if ignore_dist:
         stats["ignore_dist"] = ignore_dist
+    if max_variance is not None:
+        stats["max_variance"] = max_variance
+        stats["check_variance_after"] = check_variance_after
 
     if store:
         from .create._writer import _add_columns
