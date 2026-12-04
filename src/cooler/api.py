@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import operator
 import os
 
 import h5py
@@ -342,6 +343,7 @@ class Cooler:
         ignore_index: bool = True,
         divisive_weights: bool | None = None,
         chunksize: int = 10000000,
+        ignore_diags: int = 0,
     ) -> RangeSelector2D:
         """Contact matrix selector
 
@@ -373,6 +375,11 @@ class Cooler:
             multiplicative (False). Weights are always assumed to be
             multiplicative by default unless named KR, VC or VC_SQRT, in which
             case they are assumed to be divisive by default.
+        ignore_diags : int, optional
+            Exclude this many matrix diagonals, starting with the main
+            diagonal. Uses the original bin IDs, including for rectangular
+            selections. Excluded pixels are omitted from sparse and pixel
+            results and set to zero in dense results. Default is zero.
 
         Returns
         -------
@@ -415,6 +422,7 @@ class Cooler:
                     divisive_weights,
                     chunksize,
                     self._is_symm_upper,
+                    ignore_diags=ignore_diags,
                 )
 
         def _fetch(region, region2=None):
@@ -721,6 +729,7 @@ def matrix(
     divisive_weights: bool = False,
     chunksize: int = 10000000,
     fill_lower: bool = True,
+    ignore_diags: int = 0,
 ) -> np.ndarray | coo_matrix | pd.DataFrame:
     """
     Two-dimensional range query on the Hi-C contact heatmap.
@@ -755,6 +764,9 @@ def matrix(
     ignore_index : bool, optional
         If requesting pixels, don't populate the index column with the pixel
         IDs to improve performance. Default is True.
+    ignore_diags : int, optional
+        Exclude this many matrix diagonals using the original bin IDs.
+        Default is zero.
 
     Returns
     -------
@@ -770,6 +782,9 @@ def matrix(
     """
     if field is None:
         field = "count"
+    ignore_diags = operator.index(ignore_diags)
+    if ignore_diags < 0:
+        raise ValueError("ignore_diags must be nonnegative")
 
     if isinstance(balance, str):
         name = balance
@@ -792,6 +807,12 @@ def matrix(
             reader, field, (i0, i1, j0, j1), chunksize, return_index=not ignore_index
         )
         df = engine.to_frame()
+        if ignore_diags:
+            row_bins = df["bin1_id"].to_numpy(dtype=np.int64)
+            col_bins = df["bin2_id"].to_numpy(dtype=np.int64)
+            df = df.loc[np.abs(row_bins - col_bins) >= ignore_diags].copy(deep=False)
+            if ignore_index:
+                df.index = pd.RangeIndex(len(df))
 
         if balance:
             weights = Cooler(h5).bins()[[name]]
@@ -813,6 +834,12 @@ def matrix(
         else:
             engine = DirectRangeQuery2D(reader, field, (i0, i1, j0, j1), chunksize)
         mat = engine.to_sparse_matrix()
+        if ignore_diags:
+            distance = np.abs(mat.row.astype(np.int64) - mat.col + (i0 - j0))
+            keep = distance >= ignore_diags
+            mat = coo_matrix(
+                (mat.data[keep], (mat.row[keep], mat.col[keep])), shape=mat.shape
+            )
 
         if balance:
             weights = h5["bins"][name]
@@ -840,5 +867,12 @@ def matrix(
                 bias1 = 1 / bias1
                 bias2 = 1 / bias2
             arr = arr * np.outer(bias1, bias2)
+
+        if ignore_diags:
+            for row in range(i0, i1):
+                lo = max(j0, row - ignore_diags + 1)
+                hi = min(j1, row + ignore_diags)
+                if lo < hi:
+                    arr[row - i0, lo - j0 : hi - j0] = 0
 
         return arr
