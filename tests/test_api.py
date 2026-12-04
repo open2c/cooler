@@ -46,9 +46,9 @@ def test_matrix_ignore_diags_balanced_pixel_indices(mock_cooler):
     expected = pixels.loc[keep]
     assert expected["balanced"].isna().any()
 
-    original_ids = clr.matrix(
-        as_pixels=True, ignore_index=False, ignore_diags=2
-    ).fetch(*regions)
+    original_ids = clr.matrix(as_pixels=True, ignore_index=False, ignore_diags=2).fetch(
+        *regions
+    )
     pd.testing.assert_frame_equal(original_ids, expected)
     default_index = clr.matrix(as_pixels=True, ignore_diags=2).fetch(*regions)
     pd.testing.assert_frame_equal(default_index, expected.reset_index(drop=True))
