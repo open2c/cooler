@@ -17,7 +17,15 @@ from asciitree.traversal import Traversal
 from .create import MAGIC, MAGIC_SCOOL
 from .util import natsorted, parse_cooler_uri
 
-__all__ = ["cp", "is_cooler", "is_multires_file", "list_coolers", "ln", "mv"]
+__all__ = [
+    "check_integrity",
+    "cp",
+    "is_cooler",
+    "is_multires_file",
+    "list_coolers",
+    "ln",
+    "mv",
+]
 
 
 # Cooler attributes that are always text, so they aren't parsed as JSON even if
@@ -193,6 +201,69 @@ def is_cooler(uri: str) -> bool:
         if grouppath not in f:
             return False
         return _is_cooler(f[grouppath])
+
+
+def _check_cooler_structure(grp: h5py.Group) -> None:
+    required = {
+        "chroms": ("name", "length"),
+        "bins": ("chrom", "start", "end"),
+        "pixels": ("bin1_id", "bin2_id"),
+        "indexes": ("chrom_offset", "bin1_offset"),
+    }
+    invalid = []
+    for name, columns in required.items():
+        table = grp.get(name)
+        if not isinstance(table, h5py.Group):
+            invalid.append(f"group {name}")
+        else:
+            invalid.extend(
+                f"dataset {name}/{column}"
+                for column in columns
+                if not isinstance(table.get(column), h5py.Dataset)
+            )
+    invalid.extend(
+        f"attribute {name}"
+        for name in ("bin-size", "bin-type", "nbins", "nchroms", "nnz")
+        if name not in grp.attrs
+    )
+    if invalid:
+        missing = ", ".join(invalid)
+        raise ValueError(
+            f"Invalid cooler at {grp.file.filename}::{grp.name}: {missing}"
+        )
+
+
+def check_integrity(uri: str | os.PathLike | h5py.Group) -> None:
+    """Check the required structure of a cooler collection.
+
+    Parameters
+    ----------
+    uri : str, path-like, or h5py.Group
+        Path, cooler URI, or open HDF5 group to check.
+
+    Raises
+    ------
+    OSError
+        If the URI's file is missing or not an HDF5 file.
+    ValueError
+        If a required group, dataset, or attribute is missing or invalid.
+
+    Notes
+    -----
+    This checks the presence and HDF5 object types of required members
+    without reading table values.
+    """
+    if isinstance(uri, h5py.Group):
+        _check_cooler_structure(uri)
+        return
+    filename, group_path = parse_cooler_uri(os.fspath(uri))
+    if not h5py.is_hdf5(filename):
+        raise OSError(f"'{filename}' is not an HDF5 file.")
+    with h5py.File(filename, "r") as h5:
+        group = h5.get(group_path)
+        if not isinstance(group, h5py.Group):
+            raise ValueError(f"Invalid cooler group at {filename}::{group_path}")
+        _check_cooler_structure(group)
 
 
 def is_multires_file(filepath: str, min_version: int = 1) -> bool:

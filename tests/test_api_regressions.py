@@ -5,6 +5,8 @@ Regression tests for bugs in the API, selectors and table operations.
 import copy
 import pathlib
 import pickle
+import subprocess
+import sys
 
 import h5py
 import numpy as np
@@ -17,6 +19,78 @@ from cooler.parallel import split
 from cooler.util import parse_humanized, parse_region_string
 
 CHROMSIZES = pd.Series({"chr1": 100, "chr2": 60})
+
+
+@pytest.mark.parametrize(
+    ("member", "message"),
+    [
+        ("indexes", "group indexes"),
+        ("indexes/chrom_offset", "dataset indexes/chrom_offset"),
+        ("bins/start", "dataset bins/start"),
+        ("nbins", "attribute nbins"),
+    ],
+)
+def test_check_integrity_reports_missing_structure(tmp_path, member, message):
+    path = tmp_path / "toy.cool"
+    make_cooler(path)
+    cooler.fileops.check_integrity(path)
+    with h5py.File(path, "r+") as h5:
+        cooler.fileops.check_integrity(h5)
+        if member in h5.attrs:
+            del h5.attrs[member]
+        else:
+            del h5[member]
+    with pytest.raises(ValueError, match=message):
+        cooler.fileops.check_integrity(path)
+    with pytest.raises(ValueError, match=message):
+        cooler.Cooler(path)
+
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_check_integrity_uses_fileops_hdf5_diagnostic(tmp_path, exists):
+    path = tmp_path / "not-hdf5.cool"
+    if exists:
+        path.write_text("ordinary text")
+
+    with pytest.raises(OSError) as expected:
+        cooler.fileops.list_coolers(path)
+    with pytest.raises(OSError) as actual:
+        cooler.fileops.check_integrity(path)
+
+    assert str(actual.value) == str(expected.value)
+
+
+def test_coarsen_cli_reports_missing_required_group(tmp_path):
+    path = make_cooler(tmp_path / "toy.cool")
+    output = tmp_path / "coarse.cool"
+    with h5py.File(path, "r+") as h5:
+        del h5["indexes"]
+
+    result = subprocess.run(
+        [sys.executable, "-m", "cooler", "coarsen", str(path), "-o", str(output)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+    assert result.returncode != 0
+    assert f"Invalid cooler at {path}::/: group indexes" in result.stderr
+    assert not output.exists()
+
+
+def test_check_integrity_accepts_legacy_nested_cooler_with_custom_values(tmp_path):
+    path = tmp_path / "toy.mcool"
+    group = "/resolutions/10"
+    uri = f"{path}::{group}"
+    make_cooler(uri)
+    with h5py.File(path, "r+") as h5:
+        stored = h5[group]
+        del stored.attrs["format"]
+        stored.attrs["format-version"] = 2
+        stored.move("pixels/count", "pixels/score")
+    cooler.fileops.check_integrity(uri)
+    assert "score" in cooler.Cooler(uri).pixels()[:]
 
 
 def make_cooler(path, bins=None, **kwargs):
