@@ -77,6 +77,22 @@ def test_annotate(mock_cooler):
     assert len(df4) == 0
 
 
+def test_annotate_single_column_selector(mock_cooler):
+    bins = api.Cooler(mock_cooler).bins()
+    pixels = pd.DataFrame({"bin1_id": [0, 1], "bin2_id": [1, 2]})
+    expected = api.annotate(pixels, bins[["start"]])
+    assert expected.columns.tolist() == ["start1", "start2", "bin1_id", "bin2_id"]
+    pd.testing.assert_frame_equal(api.annotate(pixels, bins["start"]), expected)
+
+
+def test_annotate_negative_id_does_not_wrap_in_selector(mock_cooler):
+    bins = api.Cooler(mock_cooler).bins()
+    for size in (1, len(bins)):
+        pixels = pd.DataFrame({"bin1_id": [-1] * size})
+        with pytest.raises(IndexError):
+            api.annotate(pixels, bins)
+
+
 def test_annotate_uses_bin_labels_in_pixel_order():
     bins = pd.DataFrame({"value": [10, 30, 20]}, index=[0, 2, 1])
     pixels = pd.DataFrame({"bin1_id": [1, 0, 1], "bin2_id": [2, 1, 2]}, index=[9, 4, 9])

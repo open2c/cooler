@@ -647,14 +647,20 @@ def annotate(
         # Avoid mixed signed/unsigned arithmetic promoting bin IDs to floats.
         ids = pixels[col].to_numpy().astype(np.int64, copy=False, casting="same_kind")
         if isinstance(bins, RangeSelector1D):
-            # On disk, bins are contiguous. Read only the required span.
+            # A bin ID is never a negative positional index into the selector.
+            lo = int(ids.min()) if len(ids) else 0
+            if lo < 0:
+                raise IndexError("bin IDs must be non-negative")
             if len(ids) == 0:
                 ann = bins[:0]
             elif len(bins) > len(ids):
-                lo, hi = int(ids.min()), int(ids.max()) + 1
+                hi = int(ids.max()) + 1
                 ann = bins[lo:hi].iloc[ids - lo]
             else:
                 ann = bins[:].iloc[ids]
+            if isinstance(ann, pd.Series):
+                # Series.add_suffix changes row labels instead of the column name.
+                ann = ann.to_frame()
         else:
             # A materialized table can be reordered or missing individual bins.
             ann = bins.reindex(ids)
