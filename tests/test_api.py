@@ -77,6 +77,40 @@ def test_annotate(mock_cooler):
     assert len(df4) == 0
 
 
+def test_annotate_uses_bin_labels_in_pixel_order():
+    bins = pd.DataFrame({"value": [10, 30, 20]}, index=[0, 2, 1])
+    pixels = pd.DataFrame({"bin1_id": [1, 0, 1], "bin2_id": [2, 1, 2]}, index=[9, 4, 9])
+    result = api.annotate(pixels, bins, replace=True)
+    expected = pd.DataFrame(
+        {"value1": [20, 10, 20], "value2": [30, 20, 30]}, index=pixels.index
+    )
+    pd.testing.assert_frame_equal(result, expected)
+
+
+def test_annotate_missing_bin_does_not_wrap_to_last_row():
+    bins = pd.DataFrame({"value": [20, 30]}, index=pd.RangeIndex(2, 4))
+    pixels = pd.DataFrame({"bin1_id": [1, 2]})
+    result = api.annotate(pixels, bins)
+    assert pd.isna(result.loc[0, "value1"])
+    assert result.loc[1, "value1"] == 20
+
+
+def test_annotate_gapped_bins():
+    bins = pd.DataFrame({"value": [10, 30, 40]}, index=[1, 3, 4])
+    pixels = pd.DataFrame({"bin2_id": [2, 3]})
+    result = api.annotate(pixels, bins)
+    assert pd.isna(result.loc[0, "value2"])
+    assert result.loc[1, "value2"] == 30
+
+
+def test_annotate_empty_pixels_with_partial_bins():
+    bins = pd.DataFrame({"value": [20, 30]}, index=pd.RangeIndex(2, 4))
+    pixels = pd.DataFrame({"bin2_id": pd.Series(dtype="int64")})
+    result = api.annotate(pixels, bins)
+    assert result.empty
+    assert result.columns.tolist() == ["value2", "bin2_id"]
+
+
 def test_annotate_with_partial_bins():
     # Addresses a bug where partial bin-table dataframes were sliced incorrectly,
     # specifically when the pixel dataframe happened to be shorter than it. This
