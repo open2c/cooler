@@ -626,7 +626,8 @@ def annotate(
         the adjoined columns will be suffixed with '1' and '2' accordingly.
     bins : :py:class:`DataFrame` or DataFrame selector
         Data structure that contains a full description of the genomic bins of
-        the contact matrix, where the index corresponds to bin IDs.
+        the contact matrix, where the index corresponds to bin IDs. For a
+        partial DataFrame, absent IDs yield missing annotations.
     replace : bool, optional
         Remove the original ``bin1_id`` and ``bin2_id`` columns from the
         output. Default is False.
@@ -637,63 +638,38 @@ def annotate(
     """
     columns = pixels.columns
 
-    # End-inclusive slicer for bins
-    if isinstance(bins, RangeSelector1D):
-
-        def _loc_slice(sel, beg, end):
-            # slicing a range selector is end-exclusive like iloc
-            return sel[beg : end + 1 if end is not None else None]
-
-    else:
-
-        def _loc_slice(df, beg, end):
-            # loc slicing a dataframe is end-inclusive
-            return df.loc[beg:end]
-
-    # Extract the required bin ranges from the bin table.
-    # NOTE: Bin IDs in the pixel table may be uint. Avoid using these for
-    # indexing - they can easily get cast to float and cause problems.
     anns = []
+    for suffix in ("1", "2"):
+        col = "bin" + suffix + "_id"
+        if col not in columns:
+            continue
 
-    # Select bin annotations that correspond to the bin1 IDs in the pixels df
-    if "bin1_id" in columns:
-        bin1 = (
-            pixels["bin1_id"]
-            .to_numpy()
-            .astype(np.int64, copy=False, casting="same_kind")
+        # Avoid mixed signed/unsigned arithmetic promoting bin IDs to floats.
+        # Empty frames may have inferred object or float columns but no IDs to cast.
+        ids = (
+            pixels[col].to_numpy().astype(np.int64, copy=False, casting="same_kind")
+            if len(pixels)
+            else np.empty(0, dtype=np.int64)
         )
-        if len(bin1) == 0:
-            bmin = bmax = 0
-        elif len(bins) > len(pixels):
-            bmin, bmax = bin1.min(), bin1.max()
+        if isinstance(bins, RangeSelector1D):
+            # A bin ID is never a negative positional index into the selector.
+            lo = int(ids.min()) if len(ids) else 0
+            if lo < 0:
+                raise IndexError("bin IDs must be non-negative")
+            if len(ids) == 0:
+                ann = bins[:0]
+            elif len(bins) > len(ids):
+                hi = int(ids.max()) + 1
+                ann = bins[lo:hi].iloc[ids - lo]
+            else:
+                ann = bins[:].iloc[ids]
+            if isinstance(ann, pd.Series):
+                # Series.add_suffix changes row labels instead of the column name.
+                ann = ann.to_frame()
         else:
-            bmin, bmax = 0, None
-        ann1 = _loc_slice(bins, bmin, bmax)
-        anns.append(
-            ann1.iloc[bin1 - ann1.index[0]]
-            .rename(columns=lambda x: x + "1")
-            .reset_index(drop=True)
-        )
-
-    # Select bin annotations that correspond to the bin2 IDs in the pixels df
-    if "bin2_id" in columns:
-        bin2 = (
-            pixels["bin2_id"]
-            .to_numpy()
-            .astype(np.int64, copy=False, casting="same_kind")
-        )
-        if len(bin2) == 0:
-            bmin = bmax = 0
-        elif len(bins) > len(pixels):
-            bmin, bmax = bin2.min(), bin2.max()
-        else:
-            bmin, bmax = 0, None
-        ann2 = _loc_slice(bins, bmin, bmax)
-        anns.append(
-            ann2.iloc[bin2 - ann2.index[0]]
-            .rename(columns=lambda x: x + "2")
-            .reset_index(drop=True)
-        )
+            # A materialized table can be reordered or missing individual bins.
+            ann = bins.reindex(ids)
+        anns.append(ann.add_suffix(suffix).reset_index(drop=True))
 
     # Drop original bin IDs if not wanted
     if replace:
