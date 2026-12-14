@@ -119,12 +119,22 @@ def test_annotate_gapped_bins():
     assert result.loc[1, "value2"] == 30
 
 
-def test_annotate_empty_pixels_with_partial_bins():
+@pytest.mark.parametrize("dtype", ["int64", "object", "float64"])
+def test_annotate_empty_pixels_with_partial_bins(dtype):
     bins = pd.DataFrame({"value": [20, 30]}, index=pd.RangeIndex(2, 4))
-    pixels = pd.DataFrame({"bin2_id": pd.Series(dtype="int64")})
+    pixels = pd.DataFrame({"bin2_id": pd.Series(dtype=dtype)})
     result = api.annotate(pixels, bins)
     assert result.empty
     assert result.columns.tolist() == ["value2", "bin2_id"]
+    assert result["bin2_id"].dtype == pixels["bin2_id"].dtype
+
+
+def test_annotate_empty_pixels_with_selector(mock_cooler):
+    bins = api.Cooler(mock_cooler).bins()
+    pixels = pd.DataFrame(columns=["bin1_id", "bin2_id", "count"])
+    result = api.annotate(pixels, bins["start"], replace=True)
+    assert result.empty
+    assert result.columns.tolist() == ["start1", "start2", "count"]
 
 
 def test_annotate_with_partial_bins():

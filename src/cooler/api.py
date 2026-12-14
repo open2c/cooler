@@ -645,7 +645,12 @@ def annotate(
             continue
 
         # Avoid mixed signed/unsigned arithmetic promoting bin IDs to floats.
-        ids = pixels[col].to_numpy().astype(np.int64, copy=False, casting="same_kind")
+        # Empty frames may have inferred object or float columns but no IDs to cast.
+        ids = (
+            pixels[col].to_numpy().astype(np.int64, copy=False, casting="same_kind")
+            if len(pixels)
+            else np.empty(0, dtype=np.int64)
+        )
         if isinstance(bins, RangeSelector1D):
             # A bin ID is never a negative positional index into the selector.
             lo = int(ids.min()) if len(ids) else 0
