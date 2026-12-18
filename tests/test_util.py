@@ -272,6 +272,11 @@ def test_mad():
     x = np.arange(50)
     assert np.isclose(util.mad(x), median_abs_deviation(x, scale=1))
 
+    rows = np.array([[1, 2, 5], [10, 20, 40]])
+    for axis in (0, 1, -1):
+        expected = median_abs_deviation(rows, axis=axis)
+        np.testing.assert_allclose(util.mad(rows, axis=axis), expected)
+
 
 def test_hdf5_contextmanagers():
     path = op.join(datadir, "toy.symm.upper.2.cool")
