@@ -577,7 +577,7 @@ def cmd_exists(cmd: str) -> bool:
 
 
 def mad(data: np.ndarray, axis: int | None = None) -> np.ndarray:
-    return np.median(np.abs(data - np.median(data, axis)), axis)
+    return np.median(np.abs(data - np.median(data, axis, keepdims=True)), axis)
 
 
 @contextmanager
