@@ -825,14 +825,27 @@ def balanced_partition(
     gs: GenomeSegmentation,
     n_chunk_max: int,
     file_contigs: list[str],
-    loadings: list[int | float] | None = None,
+    loadings: list[int | float] | pd.Series | None = None,
 ) -> list[GenomicRangeTuple]:
-    # n_bins = len(gs.bins)
+    """Partition contigs using bin counts or positive per-contig weights.
+
+    List entries follow gs.contigs order. Series are aligned by chromosome name.
+    """
     grouped = gs._bins_grouped
 
     chrom_nbins = grouped.size()
     if loadings is None:
         loadings = chrom_nbins
+    else:
+        if not isinstance(loadings, pd.Series):
+            loadings = pd.Series(loadings, index=gs.contigs)
+        loadings = loadings.reindex(chrom_nbins.index)
+        if (
+            loadings.isna().any()
+            or not np.isfinite(loadings).all()
+            or (loadings <= 0).any()
+        ):
+            raise ValueError("Expected a finite positive loading for each chromosome")
     chrmax = loadings.idxmax()
     loadings = loadings / loadings.loc[chrmax]
     const = chrom_nbins.loc[chrmax] / n_chunk_max
