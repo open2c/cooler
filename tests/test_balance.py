@@ -47,11 +47,13 @@ def test_marginalize_counts_diagonal_once():
     pixels = {
         "bin1_id": np.array([0, 0, 1, 1, 2]),
         "bin2_id": np.array([0, 1, 1, 2, 2]),
+        "count": np.array([1.0, 2.0, 3.0, 4.0, 5.0]),
     }
-    data = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
     chunk = {"bins": {"chrom": np.zeros(3, dtype=int)}, "pixels": pixels}
+    data = _balance._init(chunk)
     dense = np.array([[1, 2, 0], [2, 3, 4], [0, 4, 5]])
     assert np.allclose(_balance._marginalize(chunk, data), dense.sum(axis=0))
+    np.testing.assert_array_equal(pixels["count"], [1, 2, 3, 4, 5])
 
 
 @pytest.mark.parametrize(
