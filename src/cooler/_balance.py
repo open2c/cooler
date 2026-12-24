@@ -82,11 +82,15 @@ def _timesouterproduct(vec, chunk, data):
 def _marginalize(chunk, data):
     n = len(chunk["bins"]["chrom"])
     pixels = chunk["pixels"]
-    # Count main diagonal pixels once, not once per bin1 and bin2
-    offdiag = pixels["bin1_id"] != pixels["bin2_id"]
-    marg = np.bincount(
-        pixels["bin1_id"][offdiag], weights=data[offdiag], minlength=n
-    ) + np.bincount(pixels["bin2_id"], weights=data, minlength=n)
+    bin1, bin2 = pixels["bin1_id"], pixels["bin2_id"]
+    marg = np.bincount(bin2, weights=data, minlength=n)
+    diagonal = bin1 == bin2
+    if diagonal.all():
+        return marg
+    # This is the last use of the working copy. Zero the diagonal to count
+    # it only once without copying the off-diagonal pixels.
+    data[diagonal] = 0
+    marg += np.bincount(bin1, weights=data, minlength=n)
     return marg
 
 
