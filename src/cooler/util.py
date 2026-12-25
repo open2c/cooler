@@ -481,6 +481,8 @@ def bedslice(
     """
     chrom, start, end = parse_region(region, chromsizes)
     result = grouped.get_group(chrom)
+    if start == end:
+        return result.iloc[:0]
     if start > 0 or end < chromsizes[chrom]:
         lo = result["end"].values.searchsorted(start, side="right")
         hi = lo + result["start"].values[lo:].searchsorted(end, side="left")
