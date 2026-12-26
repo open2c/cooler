@@ -780,7 +780,8 @@ def get_meta(
     # without worrying about KeyError issues later on.
     if not isinstance(dtype, dict):
         # if dtype == None, default will be default_dtype.
-        dtype = defaultdict(lambda: dtype or default_dtype)
+        scalar_dtype = default_dtype if dtype is None else dtype
+        dtype = defaultdict(lambda: scalar_dtype)
     else:
         # Save a copy of the dictionary.
         _dtype = dtype.copy()
