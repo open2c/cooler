@@ -357,6 +357,8 @@ def binnify(chromsizes: pd.Series, binsize: int) -> pd.DataFrame:
         raise ValueError(f"The bin size must be a positive integer, not {binsize!r}.")
     binsize = int(binsize)
     lengths = np.asarray(chromsizes.to_numpy(), dtype=np.int64)
+    if np.any(lengths < 0):
+        raise ValueError("Chromosome lengths must be non-negative.")
     n_bins = -(-lengths // binsize)
     # Build the columns as whole arrays, in place where possible: one chrom
     # code per bin, not a name
