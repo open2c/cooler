@@ -61,7 +61,9 @@ def atoi(s: str) -> int:
 
 def parse_humanized(s: str) -> int:
     _NUMERIC_RE = re.compile("([0-9,.]+)")
-    _, value, unit = _NUMERIC_RE.split(s.replace(",", ""))
+    prefix, value, unit = _NUMERIC_RE.split(s.strip().replace(",", ""))
+    if prefix:
+        raise ValueError(f"Invalid coordinate: {s!r}")
     if not len(unit):
         return int(value)
 
