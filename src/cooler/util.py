@@ -215,11 +215,8 @@ def natsorted(iterable: Iterable[str]) -> list[str]:
 
 
 def argnatsort(array: Iterable[str]) -> np.ndarray:
-    array = np.asarray(array)
-    if not len(array):
-        return np.array([], dtype=int)
-    cols = tuple(zip(*(natsort_key(x) for x in array)))
-    return np.lexsort(cols[::-1])
+    keys = [natsort_key(x) for x in array]
+    return np.asarray(sorted(range(len(keys)), key=keys.__getitem__), dtype=int)
 
 
 def read_chromsizes(
