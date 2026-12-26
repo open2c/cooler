@@ -71,10 +71,9 @@ def test_create_append(fp):
     ],
 )
 def test_roundtrip(f_hm, f_cool):
-    chromsizes = cooler.read_chromsizes(
-        "http://genome.ucsc.edu/goldenpath/help/hg19.chrom.sizes",
-        name_patterns=(r"^chr[0-9]+$", r"chrX$"),
-    )
+    # Use the local hg19 reference to keep the round trip independent of UCSC.
+    reference = cooler.Cooler(op.join(datadir, "hg19.GM12878-MboI.matrix.2000kb.cool"))
+    chromsizes = reference.chromsizes.loc[[f"chr{i}" for i in range(1, 23)] + ["chrX"]]
     binsize = 2000000
     bintable = cooler.binnify(chromsizes, binsize)
 
