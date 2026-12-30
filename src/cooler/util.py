@@ -256,6 +256,9 @@ def read_chromsizes(
     """
     if isinstance(filepath_or, str) and filepath_or.endswith(".gz"):
         kwargs.setdefault("compression", "gzip")
+    # Sequence identifiers such as NA and NULL are literal strings.
+    # Lengths are converted and checked separately below.
+    kwargs.setdefault("keep_default_na", False)
     chromtable = pd.read_csv(
         filepath_or,
         sep="\t",
